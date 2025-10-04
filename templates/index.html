@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Quotation Generator</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 700px; margin: 40px auto; padding: 0 20px; }
+  label { display: block; margin-top: 15px; font-weight: bold; }
+  input[type=text], input[type=number], textarea { width: 100%; padding: 8px; margin-top: 5px; box-sizing: border-box; }
+  textarea { height: 100px; }
+  button { margin-top: 20px; padding: 10px 15px; font-size: 16px; }
+  #items-container { margin-top: 10px; }
+  .item-row { margin-bottom: 10px; border-bottom: 1px solid #ccc; padding-bottom: 10px; }
+  .item-row input { width: calc(33% - 10px); margin-right: 10px; display: inline-block; }
+  .item-row input:last-child { margin-right: 0; }
+</style>
+</head>
+<body>
+
+<h1>Quotation PDF Generator</h1>
+
+<form id="quotationForm">
+  <label>Quotation Reference No:</label>
+  <input type="text" id="quotation_ref_no" placeholder="e.g. TE/45" required />
+
+  <label>File Name (optional):</label>
+  <input type="text" id="filename" placeholder="Quotation" />
+
+  <label>Date (dd/mm/yyyy, optional):</label>
+  <input type="text" id="date" placeholder="Auto today" />
+
+  <label>Subject:</label>
+  <input type="text" id="subject" value="Submission of offer for D and A Hydraulic Breaker Model: D and A 220DX Suitable for 20-26 ton class Excavator." required />
+
+  <label>Recipient Name:</label>
+  <input type="text" id="to_person" required />
+
+  <label>Recipient Location:</label>
+  <input type="text" id="to_location" required />
+
+  <label>Letter Body:</label>
+  <textarea id="body" required>Dear Sir.
+
+This has reference to our discussion regarding requirement of Hydraulic breaker. We would like to submit our detailed offer for the above specified D and A Breaker for your kind perusal.
+
+D and A Hydraulic Breaker Modet: DandA 2200X suitable for 20-20 ton class Hydraulic</textarea>
+
+  <label>Total Number of Items:</label>
+  <input type="number" id="num_items" min="1" max="20" value="1" required />
+
+  <div id="items-container">
+    <!-- Item input rows will go here -->
+  </div>
+
+  <button type="submit">Generate PDF</button>
+</form>
+
+<script>
+  const numItemsInput = document.getElementById('num_items');
+  const itemsContainer = document.getElementById('items-container');
+
+  function createItemRows(n) {
+    itemsContainer.innerHTML = '';
+    for(let i=0; i<n; i++) {
+      const div = document.createElement('div');
+      div.classList.add('item-row');
+      div.innerHTML = `
+        <input type="text" placeholder="Item Name" class="item-name" required />
+        <input type="number" placeholder="Quantity" class="item-qty" min="1" required />
+        <input type="number" placeholder="Unit Price" class="item-price" step="0.01" min="0" required />
+      `;
+      itemsContainer.appendChild(div);
+    }
+  }
+
+  // Initialize first item row
+  createItemRows(numItemsInput.value);
+
+  numItemsInput.addEventListener('change', () => {
+    let val = parseInt(numItemsInput.value);
+    if(val < 1) val = 1;
+    else if(val > 20) val = 20;
+    numItemsInput.value = val;
+    createItemRows(val);
+  });
+
+  document.getElementById('quotationForm').addEventListener('submit', async e => {
+    e.preventDefault();
+
+    const quotation_ref_no = document.getElementById('quotation_ref_no').value.trim();
+    const filename = document.getElementById('filename').value.trim();
+    const date = document.getElementById('date').value.trim();
+    const subject = document.getElementById('subject').value.trim();
+    const to_person = document.getElementById('to_person').value.trim();
+    const to_location = document.getElementById('to_location').value.trim();
+    const body = document.getElementById('body').value.trim();
+    const num_items = parseInt(numItemsInput.value);
+
+    if (!quotation_ref_no) {
+      alert("Quotation Reference No is required.");
+      return;
+    }
+
+    const itemDivs = document.querySelectorAll('.item-row');
+    const items = [];
+    for (const div of itemDivs) {
+      const name = div.querySelector('.item-name').value.trim();
+      const qty = parseInt(div.querySelector('.item-qty').value);
+      const price = parseFloat(div.querySelector('.item-price').value);
+      if (!name || !qty || !price) {
+        alert("Please fill all item details correctly.");
+        return;
+      }
+      items.push({ name, qty, price });
+    }
+
+    const data = {
+      quotation_ref_no,
+      filename,
+      date,
+      subject,
+      to_person,
+      to_location,
+      body,
+      items
+    };
+
+    try {
+      const response = await fetch('/generate_pdf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data)
+      });
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        alert("Error generating PDF: " + errorText);
+        return;
+      }
+
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+
+      // Download file
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = (filename || 'Quotation') + '.pdf';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.URL.revokeObjectURL(url);
+
+    } catch (err) {
+      alert("Failed to generate PDF: " + err.message);
+    }
+  });
+</script>
+
+</body>
+</html>
